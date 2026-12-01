@@ -26,31 +26,32 @@ for i_subject = 1 : 10
 end
 
 % --- PDF output ---
-pdfName = "SLC_HKIC_plots.pdf";
+pdfName = "SLC_HKIC_AB_plots.pdf";
 if isfile(pdfName)
     delete(pdfName);   % start fresh each run
 end
 
 % --- Create Plots ---
-for data_type = 1 : 4
-    for sorting_type = 1 : 2
-        i_subject = 1;
-
-        HKIC_extracted_plottingData = HKIC_plotting_matrices{sorting_type}(:, :, data_type);
-        SLC_extracted_plottingData = SLC_plotting_matrices{sorting_type}(:, :, data_type);
-        AB_extracted_plottingData = AB_plottingMatrices_SLCvectors{i_subject, 1}{sorting_type}(:, :, data_type);
-        AB_SLCvector = AB_plottingMatrices_SLCvectors{i_subject, 2};
-
-        % Sorted SL/cadence values, same order as columns
-        HKIC_vals = sort(HKIC_SLCvector(sorting_type, :));
-        SLC_vals = sort(SLC_SLCvector(sorting_type, :));
-        AB_vals = sort(AB_SLCvector(sorting_type, :));
-
-        plotHelper_makePlotSet(HKIC_extracted_plottingData, SLC_extracted_plottingData, AB_extracted_plottingData, i_subject, ...
-                               HKIC_vals, SLC_vals, AB_vals, data_type, sorting_type);
-
-        % Add this figure as a new PDF page
-        exportgraphics(gcf, pdfName, 'Append', true, 'ContentType', 'vector');
+for i_subject = 1 : 10
+    for data_type = 1 : 4
+        for sorting_type = 1 : 2
+    
+            HKIC_extracted_plottingData = HKIC_plotting_matrices{sorting_type}(:, :, data_type);
+            SLC_extracted_plottingData = SLC_plotting_matrices{sorting_type}(:, :, data_type);
+            AB_extracted_plottingData = AB_plottingMatrices_SLCvectors{i_subject, 1}{sorting_type}(:, :, data_type);
+            AB_SLCvector = AB_plottingMatrices_SLCvectors{i_subject, 2};
+    
+            % Sorted SL/cadence values, same order as columns
+            HKIC_vals = sort(HKIC_SLCvector(sorting_type, :));
+            SLC_vals = sort(SLC_SLCvector(sorting_type, :));
+            AB_vals = sort(AB_SLCvector(sorting_type, :));
+    
+            plotHelper_makePlotSet(HKIC_extracted_plottingData, SLC_extracted_plottingData, AB_extracted_plottingData, i_subject, ...
+                                   HKIC_vals, SLC_vals, AB_vals, data_type, sorting_type);
+    
+            % Add this figure as a new PDF page
+            exportgraphics(gcf, pdfName, 'Append', true, 'ContentType', 'vector');
+        end
     end
 end
 
