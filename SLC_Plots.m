@@ -8,9 +8,9 @@ clearvars -except HKIC SLC
 % Knee angle is in Knee_Encoder.Angle
 % Ankle angle is in Ankle_Encoder.Angle
 
-HKIC = load("/Users/kefuller/Documents/Fuller_locoLab_SLC_initialAnalysis/locolab_files/1117_HKIC.mat");
-SLC = load("/Users/kefuller/Documents/Fuller_locoLab_SLC_initialAnalysis/locolab_files/1117_SLC.mat");
-load("/Users/kefuller/Documents/Fuller_locoLab_SLC_initialAnalysis/locolab_files/Normalized.mat");
+HKIC = load("locolab_files/1117_HKIC.mat");
+SLC = load("locolab_files/1117_SLC.mat");
+load("locolab_files/Normalized.mat");
 
 [SLC_ankleTorque, SLC_kneeTorque, SLC_ankleAngle, SLC_kneeAngle] = formatData(SLC);
 SLC_SLCvector = get_SLC(SLC_ankleTorque);
