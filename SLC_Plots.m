@@ -1,5 +1,6 @@
 close all
 clearvars -except HKIC SLC
+save_plots = false;
 
 % Time is stored in DataRecordCommon.timeOut
 % The foot contact signal is in DataRecordCommon.robustFC (1 for foot contact, 0 for no foot contact)
@@ -10,73 +11,150 @@ clearvars -except HKIC SLC
 
 HKIC = load("locolab_files/1117_HKIC.mat");
 SLC = load("locolab_files/1117_SLC.mat");
-load("locolab_files/Normalized.mat");
+global Normalized 
+Normalized = load("locolab_files/Normalized.mat");
 
-[SLC_ankleTorque, SLC_kneeTorque, SLC_ankleAngle, SLC_kneeAngle] = formatData(SLC);
-SLC_SLCvector = get_SLC(SLC_ankleTorque);
+% --- Get Data ---
 
-[HKIC_plotting_matrices, HKIC_SLCvector] = get_sorted_plottingMatrices(HKIC);
-[SLC_plotting_matrices, SLC_SLCvector_new] = get_sorted_plottingMatrices(SLC);
-AB_plotting_matrices = 0;
+weight_inKG = 85;
 
-dataStem = Normalized.AB01.Walk.s1.i0;
-force_threshold = 25;
-addpath("computation_functions/");
-[left_HS, right_HS, left_TO, right_TO] = find_HS_TO(dataStem, force_threshold);
-HS = [left_HS, right_HS];
-TO = [left_TO, right_TO];
+[HKIC_plotting_matrices, HKIC_SLCvector] = get_sorted_plottingMatrices(HKIC, weight_inKG);
+[SLC_plotting_matrices, SLC_SLCvector] = get_sorted_plottingMatrices(SLC, weight_inKG);
+plotting_AB = get_plotting_AB();
 
 % --- PDF output ---
-pdfName = "SLC_HKIC_plots.pdf";
-if isfile(pdfName)
-    delete(pdfName);   % start fresh each run
-end
-
-for data_type = 1 : 4
-    for sorting_type = 1 : 2
-        HKIC_extracted_plottingData = HKIC_plotting_matrices{sorting_type}(:, :, data_type);
-        SLC_extracted_plottingData = SLC_plotting_matrices{sorting_type}(:, :, data_type);
-        AB_extracted_plottingData = AB_plotting_matrices;
-
-        % Sorted SL/cadence values, same order as columns
-        HKIC_vals = sort(HKIC_SLCvector(sorting_type, :));
-        SLC_vals  = sort(SLC_SLCvector_new(sorting_type, :));
-
-        plotHelper_makePlotSet(HKIC_extracted_plottingData, SLC_extracted_plottingData, AB_extracted_plottingData, ...
-                               HKIC_vals, SLC_vals, data_type, sorting_type);
-
-        % Add this figure as a new PDF page
-        exportgraphics(gcf, pdfName, 'Append', true, 'ContentType', 'vector');
+if save_plots
+    pdfName = "SLC_HKIC_AB_plots.pdf";
+    if isfile(pdfName)
+        delete(pdfName);   % start fresh each run
     end
 end
 
-% Helper functions
-function plotHelper_makePlotSet(HKIC_matrices, SLC_matrices, AB_matrix, HKIC_vals, SLC_vals, data_type, sorting_type)
-    d_data = dictionary([1 2 3 4], ["Ankle Torque", "Knee Torque", "Ankle Angle", "Knee Angle"]);
+% --- Create Plots ---
+
+for data_type = 1 : 4
+    this_AB_plotting = [plotting_AB(:, data_type, 1), plotting_AB(:, data_type, 2)];
+    for sorting_type = 1 : 2
+
+        HKIC_extracted_plottingData = HKIC_plotting_matrices{sorting_type}(:, :, data_type);
+        SLC_extracted_plottingData = SLC_plotting_matrices{sorting_type}(:, :, data_type);
+
+        % Sorted SL/cadence values, same order as columns
+        HKIC_vals = sort(HKIC_SLCvector(sorting_type, :));
+        SLC_vals = sort(SLC_SLCvector(sorting_type, :));
+
+        if false
+        plotHelper_makePlotSet_one(HKIC_extracted_plottingData, SLC_extracted_plottingData, this_AB_plotting, ...
+                               HKIC_vals, SLC_vals, data_type, sorting_type);
+        end
+
+        plotHelper_makePlotSet_two(HKIC_extracted_plottingData, SLC_extracted_plottingData, this_AB_plotting, ...
+                               HKIC_vals, SLC_vals, data_type, sorting_type);
+
+        % --- PDF output ---
+        if save_plots
+            % Add this figure as a new PDF page
+            exportgraphics(gcf, pdfName, 'Append', true, 'ContentType', 'vector');
+        end
+        
+    end
+end
+
+
+%% Helper functions
+
+% Plotting Helpers
+function plotHelper_makePlotSet_one(HKIC_matrices, SLC_matrices, AB_matrices, HKIC_vals, SLC_vals, data_type, sorting_type)
+    d_data = dictionary([1 2 3 4], ["Ankle Torque (N * m / kg)", "Knee Torque (N * m / kg)", "Ankle Angle", "Knee Angle"]);
     d_sort = dictionary([1 2], ["Stride Length (m)", "Cadence (strides / min)"]);
     levels = ["Low", "Medium", "High"];
 
     % --- Split Data ---
     HKIC_plot = splitThirds(HKIC_matrices);
-    SLC_plot  = splitThirds(SLC_matrices);
+    SLC_plot = splitThirds(SLC_matrices);
     HKIC_valGroups = splitThirds(HKIC_vals);
-    SLC_valGroups  = splitThirds(SLC_vals);
+    SLC_valGroups = splitThirds(SLC_vals);
 
+    % --- Separate Plots: Low / Medium / High ---
     figure;
     tiledlayout(1, 3);
-
-    % --- Plot Low / Medium / High ---
     for g = 1:3
         nexttile;
         hold on;
-        plotHelper_makeOnePlot(HKIC_plot{g}, SLC_plot{g}, AB_matrix, d_data(data_type));
+        plotHelper_makeOnePlot(HKIC_plot{g}, SLC_plot{g}, AB_matrices, d_data(data_type));
         title(levels(g) + " " + d_sort(sorting_type));
-        subtitle("HKIC: " + rangeStr(HKIC_valGroups{g}) + "   SLC: " + rangeStr(SLC_valGroups{g}));
+        subtitle([ ...
+        "HKIC: " + rangeStr(HKIC_valGroups{g}), ...
+        "SLC: "  + rangeStr(SLC_valGroups{g})]);
+    end
+    sgtitle("SLC, HKIC, & AB " + d_data(data_type) + ", sorted by " + d_sort(sorting_type));
+end
+
+function plotHelper_makePlotSet_two(HKIC_matrices, SLC_matrices, AB_matrices, HKIC_vals, SLC_vals, data_type, sorting_type)
+    d_data = dictionary([1 2 3 4], ["Ankle Torque (N * m / kg)", "Knee Torque (N * m / kg)", "Ankle Angle", "Knee Angle"]);
+    d_sort = dictionary([1 2], ["Stride Length (m)", "Cadence (strides / min)"]);
+    colors = ["m", "c", "g"];
+
+    % --- Split Data ---
+    HKIC_plot = splitThirds(HKIC_matrices);
+    SLC_plot = splitThirds(SLC_matrices);
+    HKIC_valGroups = splitThirds(HKIC_vals);
+    SLC_valGroups = splitThirds(SLC_vals);
+
+    % --- Conjoined Plot: Low / Medium / High ---
+    figure;
+    tiledlayout(1, 3);
+
+    % --- Plot 1: HKIC ---
+    hold on;
+    for i = 1 : 3
+        this_data = HKIC_plot{i};
+        x = linspace(1, 100, size(this_data, 1));
+        y = mean(this_data, 2);
+        error = std(this_data, 0, 2);
+        
+        addpath("plotting&testing_functions/");
+        plotShaded(x, [y + error, y, y - error], colors(i), ':', 1);
+    end
+    
+    % --- Plot 2: SLC ---
+    for i = 1 : 3
+        this_data = SLC_plot{i};
+        x = linspace(1, 100, size(this_data, 1));
+        y = mean(this_data, 2);
+        error = std(this_data, 0, 2);
+        
+        addpath("plotting&testing_functions/");
+        plotShaded(x, [y + error, y, y - error], colors(i), '--', 1);
     end
 
-    % --- Title ---
-    sgtitle("SLC & HKIC " + d_data(data_type) + ", sorted by " + d_sort(sorting_type));
+    % --- Plot 3: AB ---
+    this_data = AB_matrices(:, 1);
+    x = linspace(1, 100, size(this_data, 1));
+    y = mean(this_data, 2);
+    error = AB_matrices(:, 2);
+    
+    addpath("plotting&testing_functions/");
+    plotShaded(x, [y + error, y, y - error], 'w', '-', 1);
+
+    % --- Plot Settings ---
+    grid on;
+    xlabel('Gait Percentage');
+    ylabel(d_data(data_type));
+    legend({"HKIC: " + rangeStr(HKIC_valGroups{1}), ...
+        "HKIC: " + rangeStr(HKIC_valGroups{2}), ...
+        "HKIC: " + rangeStr(HKIC_valGroups{3}), ...
+        "SLC: " + rangeStr(SLC_valGroups{1}), ...
+        "SLC: " + rangeStr(SLC_valGroups{2}), ...
+        "SLC: " + rangeStr(SLC_valGroups{3}), ...
+        "AB"}, 'location','best');
+
+    hold off;
+    title("SLC, HKIC, & AB " + d_data(data_type) + ", sorted by " + d_sort(sorting_type));
+
 end
+
+% Plot function helpers
 function groups = splitThirds(M)
     % Split sorted columns into 3 ~equal groups
     n = size(M, 2);
@@ -90,7 +168,7 @@ function s = rangeStr(v)
     % "min–max" of a group
     s = sprintf("%.2f–%.2f", min(v), max(v));
 end
-function plotHelper_makeOnePlot(HKIC_matrix, SLC_matrix, AB_matrix, y_label)
+function plotHelper_makeOnePlot(HKIC_matrix, SLC_matrix, AB_matrices, y_label)
     % --- Plot 1: HKIC ---
     hold on;
     this_data = HKIC_matrix;
@@ -110,16 +188,30 @@ function plotHelper_makeOnePlot(HKIC_matrix, SLC_matrix, AB_matrix, y_label)
     addpath("plotting&testing_functions/");
     plotShaded(x, [y + error, y, y - error], 'c', '-', 1);
 
+    % --- Plot 3: AB ---
+    this_data = AB_matrices(:, 1);
+    x = linspace(1, 100, size(this_data, 1));
+    y = mean(this_data, 2);
+    error = AB_matrices(:, 2);
+    
+    addpath("plotting&testing_functions/");
+    plotShaded(x, [y + error, y, y - error], 'g', '-', 1);
+
     % --- Plot Settings ---
     grid on;
     xlabel('Gait Percentage');
     ylabel(y_label);
-    legend({"HKIC", "SLC"}, 'location','best');
+    legend({"HKIC", "SLC", "AB"}, 'location','best');
     hold off;
 end
-function [plotting_matrices, SLCvector] = get_sorted_plottingMatrices(data)
-    [aT, kT, aA, kA] = formatData(data);
-    SLCvector = get_SLC(aT);
+
+% Get HKIC SLC Data
+function [plotting_matrices, SLCvector] = get_sorted_plottingMatrices(data, weight_inKG)
+    [aT, kT, aA, kA, times] = formatData(data);
+    aT = aT / weight_inKG;
+    kT = kT / weight_inKG;
+
+    SLCvector = get_SLC(aT, times);
 
     plotting_matrices = cell(1, 3);
 
@@ -168,9 +260,8 @@ function[matrix_plottable] = reformatData_forPlotting(matrix_unplottable)
         end
     end
 end
-function [SLC] = get_SLC(data)
+function [SLC] = get_SLC(data, times)
     numStrides = size(data, 2);
-    times = data(:, :, 2);
     SLC = zeros(2, numStrides);
 
     for i_col = 1 : numStrides
@@ -183,7 +274,7 @@ function [SLC] = get_SLC(data)
         SLC(2, i_col) = 60 / t_diff; % Strides per minute
     end
 end
-function [aT, kT, aA, kA] = formatData(dataSet)
+function [aT, kT, aA, kA, times] = formatData(dataSet)
     global time
     global contact_signal
     global skeleton_matrix
@@ -218,6 +309,8 @@ function [aT, kT, aA, kA] = formatData(dataSet)
     kT = resize_matrix(knee_Torque_raw);
     aA = resize_matrix(ankle_Angle_raw);
     kA = resize_matrix(knee_Angle_raw);
+    times = resize_matrix(time);
+
 end
 function [out_matrix] = resize_matrix(raw_data)
     global time
@@ -250,4 +343,141 @@ function [out_matrix] = resize_matrix(raw_data)
         out_matrix(1, i_col, 1) = raw_data(end);
         out_matrix(1, i_col, 2) = time(end);
     end
+end
+
+% Get AB Data
+function [plotting_AB] = get_plotting_AB()
+    AB_matrices = cell(10, 2);
+    for i_subject = 1 : 10
+        [raw_matrices, SLCvector] = get_raw_AB_Matrices(i_subject);
+        AB_matrices{i_subject, 1} = raw_matrices;
+        AB_matrices{i_subject, 2} = SLCvector;
+    end
+    [conjoined_mean, conjoined_STD] = get_allSubject_AB(AB_matrices);
+    plotting_AB = zeros(size(conjoined_mean, 1), 4, 2);
+    for i_metric = 1 : 4
+        plotting_AB(:, i_metric, 1) = mean(conjoined_mean(:, :, i_metric), 2);
+        plotting_AB(:, i_metric, 2) = mean(conjoined_STD(:, :, i_metric), 2);
+    end
+end
+function [linearlyInterpolated_matrix] = extract_validAB_Matrix(dataStem, data_type)
+    force_threshold = 25;
+    addpath("computation_functions/");
+    [left_HS, right_HS, left_TO, right_TO] = find_HS_TO(dataStem, force_threshold);
+    HS = [left_HS, right_HS];
+    TO = [left_TO, right_TO];
+    max_length = max(TO - HS + 1);
+    
+    if data_type == "Ankle Torque"
+        unprocessed_matrix = squeeze(dataStem.jointMoments.AnkleMoment(:, 1, :));
+    elseif data_type == "Knee Torque"
+        unprocessed_matrix = squeeze(dataStem.jointMoments.KneeMoment(:, 1, :));
+    elseif data_type == "Ankle Angle"
+        unprocessed_matrix = squeeze(dataStem.jointAngles.AnkleAngles(:, 1, :));
+    elseif data_type == "Knee Angle"
+        unprocessed_matrix = squeeze(dataStem.jointAngles.KneeAngles(:, 1, :));
+    else
+        disp("Invalid Data Type");
+        return
+    end
+    
+    linearlyInterpolated_matrix = zeros(max_length, size(unprocessed_matrix, 2));
+    for i_col = 1 : size(unprocessed_matrix, 2)
+        this_col = unprocessed_matrix(HS(i_col) : TO(i_col), i_col);
+        this_length = numel(this_col);
+    
+        if this_length ~= max_length
+            
+            x = 1 : this_length;
+        
+            interpolate_x = linspace(1, this_length, max_length);
+            this_col = interp1(x', this_col, interpolate_x)';
+        end
+    
+        linearlyInterpolated_matrix(:, i_col) = this_col;
+    end
+
+end
+function [conjoined_mean, conjoined_STD] = get_allSubject_AB(AB_matrices)
+    % Get mean and STD of every matrix
+    mean_STD_vectors = cell(10, 1);
+    for i_subject = 1 : 10
+        these_matrices = AB_matrices{i_subject, 1};
+
+        these_mean_STD_vectors = ones(size(these_matrices, 1), 4, 2);
+        for i_metric = 1 : 4
+            this_matrix = these_matrices(:, :, i_metric);
+
+            these_mean_STD_vectors(:, i_metric, 1) = mean(this_matrix, 2);
+            these_mean_STD_vectors(:, i_metric, 2) = std(this_matrix, 0, 2);
+        end
+        mean_STD_vectors{i_subject} = these_mean_STD_vectors;
+    end
+
+    % Get max data rows for linear interpolation
+    max_rows = 0;
+    for i_subject = 1 : 10
+        n_rows = size(mean_STD_vectors{i_subject}, 1);
+        if n_rows > max_rows
+            max_rows = n_rows;
+        end
+    end
+
+    % Linearly interpolate data
+    interp_vectors = cell(10, 1);
+    for i_subject = 1 : 10
+        this_matrix = mean_STD_vectors{i_subject};
+        this_length = size(this_matrix, 1);
+    
+        x = 1 : this_length;
+        interpolate_x = linspace(1, this_length, max_rows);
+    
+        interp_matrix = zeros(max_rows, 4, 2);
+        for i_metric = 1 : 4
+            for i_page = 1 : 2 % 1 = mean, 2 = STD
+                y = this_matrix(:, i_metric, i_page);
+                interp_matrix(:, i_metric, i_page) = interp1(x', y, interpolate_x');
+            end
+        end
+        interp_vectors{i_subject} = interp_matrix;
+    end
+
+    % Conjoin matrices
+    conjoined_mean = zeros(max_rows, 10, 4);
+    conjoined_STD = conjoined_mean;
+
+    for i_subject = 1 : 10
+        for i_metric = 1 : 4
+            conjoined_mean(:, i_subject, i_metric) = interp_vectors{i_subject}(:, i_metric, 1);
+            conjoined_STD(:, i_subject, i_metric) = interp_vectors{i_subject}(:, i_metric, 2);
+        end
+    end
+end
+function [raw_plotting_matrix, SLCvector] = get_raw_AB_Matrices(subject_number)
+    global Normalized 
+
+    subjects = dictionary([1 2 3 4 5 6 7 8 9 10], ["AB01", "AB02", "AB03", "AB04", "AB05", "AB06", "AB07", "AB08", "AB09", "AB10"]);
+    data_types = dictionary([1 2 3 4], ["Ankle Torque", "Knee Torque", "Ankle Angle", "Knee Angle"]);
+    dataStem = Normalized.Normalized.(subjects(subject_number)).Walk.s1.i0;
+    
+    aT = extract_validAB_Matrix(dataStem, data_types(1));
+    kT = extract_validAB_Matrix(dataStem, data_types(2));
+    aA = extract_validAB_Matrix(dataStem, data_types(3));
+    kA = extract_validAB_Matrix(dataStem, data_types(4));
+    
+    addpath("computation_functions/");
+    [lSL, rSL, ~, ~] = find_strideLengths(dataStem, -1, 0, Normalized.Normalized.(subjects(subject_number)).ParticipantDetails);
+    addpath("computation_functions/");
+    [lc, rc] = find_cadence(dataStem);
+    
+    stride_lengths = [lSL, rSL];
+    cadences = [lc, rc];
+    SLCvector = [stride_lengths; cadences];
+    
+    raw_plotting_matrix = zeros(size(aT, 1), size(aT, 2), 4);
+    
+    raw_plotting_matrix(:, :, 1) = aT;
+    raw_plotting_matrix(:, :, 2) = kT;
+    raw_plotting_matrix(:, :, 3) = aA;
+    raw_plotting_matrix(:, :, 4) = kA;
 end
